@@ -20,11 +20,11 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
 
     model_provider: str = "auto"
-    model_path: str = "ml/checkpoints/include_no_cnn_transformer_small.pth"
-    model_manifest_path: str = "ml/manifests/include_transformer_small_manifest.json"
+    model_path: str = "ml/checkpoints/include50_normalized_bigru.pt"
+    model_manifest_path: str = "ml/manifests/include50_normalized_bigru_manifest.json"
 
     recognition_interval_ms: int = 150
-    confidence_threshold: float = 0.28
+    confidence_threshold: float = 0.55
     stability_count: int = 3
     release_duration_ms: int = 350
     max_window_frames: int = 169

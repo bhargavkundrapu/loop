@@ -14,6 +14,12 @@ import torch.nn as nn
 import torch.nn.functional as F
 import transformers
 
+from app.recognition.preprocessing import (
+    FEATURE_DIM,
+    TARGET_SEQ_LEN,
+    normalize_raw_134_to_216,
+)
+
 
 class PositionEmbedding(nn.Module):
     def __init__(self, config: _TransformerConfig) -> None:
@@ -88,11 +94,52 @@ class IncludeTransformer(nn.Module):
         return self.l2(x)
 
 
+class NormalizedBiGRU(nn.Module):
+    """Lightweight distance- & position-invariant ISL sequence classifier (< 3 ms CPU)."""
+
+    def __init__(
+        self,
+        input_dim: int = FEATURE_DIM,
+        hidden_dim: int = 128,
+        n_classes: int = 50,
+        dropout: float = 0.25,
+    ) -> None:
+        super().__init__()
+        self.proj = nn.Sequential(
+            nn.Linear(input_dim, hidden_dim),
+            nn.LayerNorm(hidden_dim),
+            nn.GELU(),
+            nn.Dropout(dropout),
+        )
+        self.gru = nn.GRU(
+            hidden_dim,
+            hidden_dim,
+            num_layers=2,
+            batch_first=True,
+            bidirectional=True,
+            dropout=dropout,
+        )
+        self.head = nn.Sequential(
+            nn.Linear(hidden_dim * 4, hidden_dim),
+            nn.ReLU(),
+            nn.Dropout(dropout),
+            nn.Linear(hidden_dim, n_classes),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = self.proj(x)
+        out, _ = self.gru(x)
+        mean_pool = out.mean(dim=1)
+        max_pool = out.max(dim=1).values
+        return self.head(torch.cat([mean_pool, max_pool], dim=-1))
+
+
 class RecognitionEngine:
     """Adapter exposing load_model, get_supported_signs, preprocess, predict, health_check, get_model_metadata."""
 
     def __init__(self) -> None:
-        self.model: IncludeTransformer | None = None
+        self.model: nn.Module | None = None
+        self.architecture: str = "INCLUDE-Transformer"
         self.labels: list[str] = []
         self.manifest: dict[str, Any] = {}
         self.loaded: bool = False
@@ -119,17 +166,25 @@ class RecognitionEngine:
             if not self.labels:
                 raise ValueError("Manifest contains no class_labels")
 
+            self.architecture = str(self.manifest.get("architecture", "INCLUDE-Transformer"))
             self.max_frame_len = int(self.manifest.get("expected_sequence_length", 169))
             scale = self.manifest.get("coordinate_scale", {})
             self.frame_width = float(scale.get("width", 1920))
             self.frame_height = float(scale.get("height", 1080))
 
-            cfg = _TransformerConfig(
-                size=self.manifest.get("size", "small"),
-                input_size=int(self.manifest.get("input_feature_dim", 134)),
-                max_position_embeddings=int(self.manifest.get("max_position_embeddings", 256)),
-            )
-            model = IncludeTransformer(cfg, n_classes=len(self.labels))
+            if self.architecture == "NormalizedBiGRU":
+                model: nn.Module = NormalizedBiGRU(
+                    input_dim=int(self.manifest.get("input_feature_dim", FEATURE_DIM)),
+                    hidden_dim=int(self.manifest.get("hidden_dim", 128)),
+                    n_classes=len(self.labels),
+                )
+            else:
+                cfg = _TransformerConfig(
+                    size=self.manifest.get("size", "small"),
+                    input_size=int(self.manifest.get("input_feature_dim", 134)),
+                    max_position_embeddings=int(self.manifest.get("max_position_embeddings", 256)),
+                )
+                model = IncludeTransformer(cfg, n_classes=len(self.labels))
 
             ckpt = torch.load(model_path, map_location="cpu", weights_only=False)
             state_dict = ckpt["model"] if isinstance(ckpt, dict) and "model" in ckpt else ckpt
@@ -150,6 +205,10 @@ class RecognitionEngine:
         return list(self.labels)
 
     def preprocess(self, sequence: np.ndarray) -> torch.Tensor:
+        if self.architecture == "NormalizedBiGRU":
+            feats = normalize_raw_134_to_216(sequence, target_len=self.max_frame_len or TARGET_SEQ_LEN)
+            return torch.from_numpy(feats).unsqueeze(0)
+
         """
         Preprocess (T, 134) normalized MediaPipe [0,1] or NaN keypoints into (1, max_frame_len, 134).
         Matches AI4Bharat/INCLUDE evaluate.py KeypointsDataset:
