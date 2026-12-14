@@ -19,6 +19,10 @@ const CATEGORIES = [
 
 export function LearnPage() {
   const [items, setItems] = useState<VocabularyItem[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [avatarCount, setAvatarCount] = useState(0);
+  const [loadingList, setLoadingList] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [selected, setSelected] = useState<VocabularyItem | null>(null);
@@ -26,21 +30,37 @@ export function LearnPage() {
   const [evaluating, setEvaluating] = useState(false);
   const [feedback, setFeedback] = useState<PracticeEvaluateResponse | null>(null);
   const [progress, setProgress] = useState<Array<{ sign_id: string; gloss: string; attempts: number; best_score: number }>>([]);
+  const [only3dReady, setOnly3dReady] = useState(false);
 
   const capturedFramesRef = useRef<number[][]>([]);
 
-  const [only3dReady, setOnly3dReady] = useState(true);
+  const fetchDictionary = useCallback(() => {
+    setLoadingList(true);
+    setLoadError(null);
+    api
+      .dictionary(category, search)
+      .then((res) => {
+        setTotalCount(res.total);
+        setAvatarCount(res.avatarSupportedCount);
+        const sorted = [...res.items].sort(
+          (a, b) => Number(b.avatarSupported) - Number(a.avatarSupported)
+        );
+        const filtered = only3dReady ? sorted.filter((i) => i.avatarSupported) : sorted;
+        setItems(filtered);
+        if (filtered.length > 0 && (!selected || !filtered.some((i) => i.id === selected.id))) {
+          setSelected(filtered[0]);
+        }
+      })
+      .catch((err) => {
+        setLoadError(err instanceof Error ? err.message : 'Unable to load dictionary from backend');
+        setItems([]);
+      })
+      .finally(() => setLoadingList(false));
+  }, [category, search, only3dReady]);
 
   useEffect(() => {
-    api.dictionary(category, search).then((res) => {
-      const sorted = [...res.items].sort((a, b) => Number(b.avatarSupported) - Number(a.avatarSupported));
-      const filtered = only3dReady ? sorted.filter((i) => i.avatarSupported) : sorted;
-      setItems(filtered);
-      if (filtered.length > 0 && (!selected || !filtered.some((i) => i.id === selected.id))) {
-        setSelected(filtered[0]);
-      }
-    }).catch(() => {});
-  }, [category, search, only3dReady]);
+    fetchDictionary();
+  }, [fetchDictionary]);
 
   useEffect(() => {
     api.practiceProgress().then((res) => setProgress(res.items)).catch(() => {});
@@ -92,14 +112,25 @@ export function LearnPage() {
           <div className="mb-3 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setOnly3dReady((v) => !v)}
+              onClick={() => setOnly3dReady(false)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                !only3dReady
+                  ? 'bg-teal-600 text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              All Signs ({totalCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setOnly3dReady(true)}
               className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
                 only3dReady
                   ? 'bg-teal-600 text-white'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
               }`}
             >
-              {only3dReady ? '3D Avatar Ready' : 'All Signs'}
+              3D Ready ({avatarCount})
             </button>
             {CATEGORIES.map((cat) => (
               <button
@@ -118,7 +149,27 @@ export function LearnPage() {
           </div>
 
           <div className="max-h-[460px] space-y-2 overflow-y-auto pr-1">
-            {items.map((item) => (
+            {loadingList ? (
+              <div className="rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500 dark:border-slate-800">
+                Loading ISL dictionary...
+              </div>
+            ) : loadError ? (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-center text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+                <p>{loadError}</p>
+                <button
+                  type="button"
+                  onClick={fetchDictionary}
+                  className="mt-2 rounded-lg bg-red-600 px-3 py-1 font-medium text-white hover:bg-red-700"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : items.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500 dark:border-slate-800">
+                No signs found for this filter. Try switching to "All" category or clearing search.
+              </div>
+            ) : (
+              items.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -149,7 +200,8 @@ export function LearnPage() {
                   )}
                 </div>
               </button>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>
