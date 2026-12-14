@@ -109,8 +109,10 @@ export function LiveCameraRecognizer({
       const extractor = extractorRef.current;
       if (!video || !extractor || video.readyState < 2) return;
 
-      // Target ~20 FPS landmark extraction (48ms) to keep CPU responsive
-      if (now - lastProcessMs >= 48) {
+      // Adaptive landmark interval: ~20 FPS locally (48ms), ~9 FPS on high-RTT cloud links (>80ms)
+      const rtt = useLoopStore.getState().metrics.wsRttMs;
+      const minIntervalMs = rtt > 80 ? 110 : 48;
+      if (now - lastProcessMs >= minIntervalMs) {
         lastProcessMs = now;
         landmarkCounter += 1;
 
