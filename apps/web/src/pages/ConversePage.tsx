@@ -85,11 +85,14 @@ export function ConversePage() {
     return () => clearTimeout(timer);
   }, [confirmedGlosses, settings.cloudAiEnabled, setSentenceResult]);
 
-  // Optional auto-speak (disabled by default)
+  // Edge case #12: debounced auto-speak (900ms conversational pause) so rapid Sign 1 -> Sign 2 isn't cut off
   useEffect(() => {
     if (!settings.autoSpeak || !englishSentence || englishSentence === lastSpokenRef.current) return;
-    lastSpokenRef.current = englishSentence;
-    speakText(englishSentence);
+    const timer = window.setTimeout(() => {
+      lastSpokenRef.current = englishSentence;
+      speakText(englishSentence);
+    }, 900);
+    return () => clearTimeout(timer);
   }, [englishSentence, settings.autoSpeak]);
 
   const speakText = (text: string) => {

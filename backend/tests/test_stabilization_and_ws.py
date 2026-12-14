@@ -1,5 +1,6 @@
 """Tests for sliding-window stabilization, duplicate suppression, and WebSocket isolation."""
 
+import numpy as np
 from fastapi.testclient import TestClient
 from app.main import app
 from app.recognition.stabilization import (
@@ -7,6 +8,7 @@ from app.recognition.stabilization import (
     PredictionState,
     StabilizationConfig,
 )
+from app.recognition.streaming import LandmarkFrame, TemporalLandmarkBuffer
 
 client = TestClient(app)
 
@@ -26,7 +28,9 @@ def test_hold_sign_5_seconds_confirms_once():
 
 
 def test_rapid_switch_between_signs():
-    stab = PredictionStabilizer(StabilizationConfig(confidence_threshold=0.80, stability_count=3))
+    stab = PredictionStabilizer(
+        StabilizationConfig(confidence_threshold=0.80, stability_count=3, post_confirm_cooldown_ms=0)
+    )
     confirmed = []
     for i in range(4):
         r = stab.update_prediction("hello", 0.91, _cands("hello", 0.91), i * 150)
@@ -107,3 +111,59 @@ def test_websocket_buffer_isolation_between_clients():
         ws2.send_json({"type": "ping", "clientTs": 456})
         msg2 = ws2.receive_json()
         assert msg2["type"] == "pong"
+
+
+def test_post_confirm_cooldown_blocks_ghost_transition():
+    stab = PredictionStabilizer(
+        StabilizationConfig(confidence_threshold=0.60, stability_count=3, post_confirm_cooldown_ms=450)
+    )
+    for i in range(3):
+        stab.update_prediction("hello", 0.80, _cands("hello", 0.80), i * 150)
+    # Within 450ms cooldown after confirmation at t=300, ghost signs are suppressed to OBSERVING
+    r_ghost = stab.update_prediction("good", 0.85, _cands("good", 0.85), 500)
+    assert r_ghost["state"] == PredictionState.OBSERVING.value
+    assert r_ghost["isNewConfirmation"] is False
+
+
+def test_idle_resting_hands_unlocks_repetition():
+    stab = PredictionStabilizer(
+        StabilizationConfig(confidence_threshold=0.60, stability_count=3, idle_duration_ms=350, post_confirm_cooldown_ms=0)
+    )
+    r1 = None
+    for i in range(3):
+        r1 = stab.update_prediction("hello", 0.78, _cands("hello", 0.78), i * 150)
+    assert r1 is not None and r1["isNewConfirmation"] is True
+
+    # Hands rest still in-frame for >= 350ms
+    stab.update_idle(1000)
+    stab.update_idle(1400)
+
+    confirmed = []
+    for i in range(3):
+        r = stab.update_prediction("hello", 0.78, _cands("hello", 0.78), 1600 + i * 150)
+        if r["isNewConfirmation"]:
+            confirmed.append(r["gloss"])
+    assert confirmed == ["hello"]
+
+
+def test_fast_confirm_high_confidence_and_margin():
+    stab = PredictionStabilizer(
+        StabilizationConfig(confidence_threshold=0.60, stability_count=3, fast_confirm_threshold=0.86, fast_confirm_margin=0.25)
+    )
+    r1 = stab.update_prediction("hello", 0.91, _cands("hello", 0.91, "good", 0.05), 0)
+    r2 = stab.update_prediction("hello", 0.92, _cands("hello", 0.92, "good", 0.04), 150)
+    assert r1["state"] == PredictionState.CANDIDATE.value
+    assert r2["state"] == PredictionState.CONFIRMED.value
+    assert r2["isNewConfirmation"] is True
+
+
+def test_buffer_trim_and_two_hand_entry():
+    buf = TemporalLandmarkBuffer(max_frames=169, window_ms=2400)
+    f1 = np.zeros(134, dtype=np.float32)
+    buf.append(LandmarkFrame(sequence=1, timestamp_ms=100, features=f1, has_hands=True, hand_count=1))
+    buf.append(LandmarkFrame(sequence=2, timestamp_ms=500, features=f1, has_hands=True, hand_count=2))
+    # 100ms frame (> 250ms old before 2nd hand entry) was trimmed
+    assert len(buf) == 1
+    buf.append(LandmarkFrame(sequence=3, timestamp_ms=900, features=f1, has_hands=True, hand_count=2))
+    buf.trim_after_confirmation(now_ms=900, keep_ms=250)
+    assert len(buf) == 1

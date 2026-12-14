@@ -390,6 +390,12 @@ async def ws_recognition(ws: WebSocket) -> None:
             if features is None:
                 continue
 
+            now_ms = int(time.time() * 1000)
+            # Edge case #11: discard stale burst frames (> 600ms old) for real epoch timestamps
+            prediction_age_ms = max(0, now_ms - ts_ms) if ts_ms > 1_000_000_000_000 else 0
+            if prediction_age_ms > 600:
+                continue
+
             if not engine.loaded:
                 await ws.send_json(
                     {
@@ -401,20 +407,24 @@ async def ws_recognition(ws: WebSocket) -> None:
                         "inferenceMs": 0.0,
                         "modelVersion": None,
                         "isNewConfirmation": False,
+                        "predictionAgeMs": prediction_age_ms,
                     }
                 )
                 continue
 
+            hand_count = int(not np.isnan(features[50:92]).all()) + int(
+                not np.isnan(features[92:134]).all()
+            )
             buf.append(
                 LandmarkFrame(
                     sequence=seq,
                     timestamp_ms=ts_ms,
                     features=features,
                     has_hands=has_hands,
+                    hand_count=hand_count,
                 )
             )
 
-            now_ms = int(time.time() * 1000)
             if now_ms - last_infer_ms < settings.recognition_interval_ms:
                 continue
             last_infer_ms = now_ms
@@ -429,6 +439,7 @@ async def ws_recognition(ws: WebSocket) -> None:
                         "inferenceMs": 0.0,
                         "modelVersion": engine.manifest.get("model_version"),
                         "queueSize": len(buf),
+                        "predictionAgeMs": prediction_age_ms,
                     }
                 )
                 continue
@@ -443,6 +454,23 @@ async def ws_recognition(ws: WebSocket) -> None:
                         "inferenceMs": 0.0,
                         "modelVersion": engine.manifest.get("model_version"),
                         "queueSize": len(buf),
+                        "predictionAgeMs": prediction_age_ms,
+                    }
+                )
+                continue
+
+            # Edge case #2: resting hands in-frame -> enter idle/ready & unlock repetition
+            if buf.recent_wrist_velocity(ts_ms, window_ms=300) < stabilizer.config.idle_velocity_threshold:
+                res = stabilizer.update_idle(ts_ms)
+                await ws.send_json(
+                    {
+                        "type": "prediction",
+                        "sequence": seq,
+                        **res,
+                        "inferenceMs": 0.0,
+                        "modelVersion": engine.manifest.get("model_version"),
+                        "queueSize": len(buf),
+                        "predictionAgeMs": prediction_age_ms,
                     }
                 )
                 continue
@@ -454,6 +482,10 @@ async def ws_recognition(ws: WebSocket) -> None:
                 top_candidates=pred["top_candidates"],
                 timestamp_ms=ts_ms,
             )
+            # Edge case #1: trim Sign-1 frames immediately on new confirmation
+            if res.get("isNewConfirmation"):
+                buf.trim_after_confirmation(ts_ms, keep_ms=250)
+
             await ws.send_json(
                 {
                     "type": "prediction",
@@ -462,6 +494,7 @@ async def ws_recognition(ws: WebSocket) -> None:
                     "inferenceMs": pred["inference_ms"],
                     "modelVersion": pred["model_version"],
                     "queueSize": len(buf),
+                    "predictionAgeMs": prediction_age_ms,
                 }
             )
     except WebSocketDisconnect:

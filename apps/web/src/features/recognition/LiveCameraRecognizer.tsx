@@ -25,11 +25,14 @@ export function LiveCameraRecognizer({
 
   const selectedCameraId = useLoopStore((s) => s.settings.selectedCameraId);
   const showLandmarks = useLoopStore((s) => s.settings.showLandmarks);
+  const leftHandedMode = useLoopStore((s) => s.settings.leftHandedMode);
   const updateSettings = useLoopStore((s) => s.updateSettings);
   const updateMetrics = useLoopStore((s) => s.updateMetrics);
 
   const showLandmarksRef = useRef(showLandmarks);
   showLandmarksRef.current = showLandmarks;
+  const leftHandedRef = useRef(leftHandedMode);
+  leftHandedRef.current = leftHandedMode;
   const onFrameFeaturesRef = useRef(onFrameFeatures);
   onFrameFeaturesRef.current = onFrameFeatures;
   const lastVideoTsRef = useRef(0);
@@ -113,7 +116,7 @@ export function LiveCameraRecognizer({
 
         const monotonicTs = Math.max(lastVideoTsRef.current + 1, Math.round(now));
         lastVideoTsRef.current = monotonicTs;
-        const res = extractor.extract(video, monotonicTs);
+        const res = extractor.extract(video, monotonicTs, { leftHandedMode: leftHandedRef.current });
         if (enableRecognitionSocket) {
           sendLandmarks(res.features, res.hasHands, Math.round(Date.now()));
         }

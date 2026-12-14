@@ -65,6 +65,19 @@ export function SettingsPage() {
 
         <label className="flex items-center justify-between">
           <div>
+            <div className="text-sm font-medium">Left-Handed Signing Mode</div>
+            <div className="text-xs text-slate-500">Mirrors landmark coordinates so left-handed one-handed signs match right-handed training data</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.leftHandedMode}
+            onChange={(e) => updateSettings({ leftHandedMode: e.target.checked })}
+            className="h-4 w-4 accent-blue-600"
+          />
+        </label>
+
+        <label className="flex items-center justify-between">
+          <div>
             <div className="text-sm font-medium">Auto-Speak Confirmed Sentences</div>
             <div className="text-xs text-slate-500">Disabled by default to prevent unexpected audio</div>
           </div>

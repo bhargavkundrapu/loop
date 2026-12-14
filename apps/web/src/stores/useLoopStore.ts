@@ -11,6 +11,7 @@ export interface SettingsState {
   speechVoiceUri: string;
   cloudAiEnabled: boolean;
   saveHistoryConsent: boolean;
+  leftHandedMode: boolean;
 }
 
 interface LoopState {
@@ -65,6 +66,7 @@ function loadInitialSettings(): SettingsState {
     speechVoiceUri: '',
     cloudAiEnabled: false,
     saveHistoryConsent: false,
+    leftHandedMode: false,
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
