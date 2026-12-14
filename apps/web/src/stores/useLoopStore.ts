@@ -53,7 +53,7 @@ interface LoopState {
   clearTranscript: () => void;
 }
 
-const STORAGE_KEY = 'loop_settings_v1';
+const STORAGE_KEY = 'loop_settings_v2';
 
 function loadInitialSettings(): SettingsState {
   const defaults: SettingsState = {
