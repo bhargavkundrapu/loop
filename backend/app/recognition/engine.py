@@ -12,7 +12,6 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-import transformers
 
 from app.recognition.preprocessing import (
     FEATURE_DIM,
@@ -51,9 +50,11 @@ class _TransformerConfig:
     hidden_size: int = 256
     num_attention_heads: int = 4
     num_hidden_layers: int = 2
-    model_config: transformers.BertConfig | None = None
+    model_config: Any = None
 
     def __post_init__(self) -> None:
+        import transformers
+
         if self.size == "large":
             self.hidden_size = 512
             self.num_attention_heads = 8
@@ -76,6 +77,8 @@ class IncludeTransformer(nn.Module):
 
     def __init__(self, config: _TransformerConfig, n_classes: int) -> None:
         super().__init__()
+        import transformers
+
         self.l1 = nn.Linear(config.input_size, config.hidden_size)
         self.embedding = PositionEmbedding(config)
         self.layers = nn.ModuleList(

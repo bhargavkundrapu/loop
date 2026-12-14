@@ -1,4 +1,4 @@
-const CACHE_NAME = 'loop-shell-v1';
+const CACHE_NAME = 'loop-shell-v2';
 const SHELL_URLS = ['/', '/index.html', '/manifest.webmanifest', '/icons/loop-icon.svg'];
 
 self.addEventListener('install', (event) => {

@@ -68,6 +68,7 @@ allowed_origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(dict.fromkeys(allowed_origins)),
+    allow_origin_regex=r"^https://.*\.(onrender\.com|vercel\.app)$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
@@ -306,6 +307,7 @@ def _origin_allowed(ws: WebSocket) -> bool:
         or origin.startswith("http://localhost:")
         or origin.startswith("http://127.0.0.1:")
         or origin.endswith(".onrender.com")
+        or origin.endswith(".vercel.app")
     )
 
 
@@ -357,9 +359,10 @@ async def ws_recognition(ws: WebSocket) -> None:
 
             if "bytes" in msg and msg["bytes"] is not None:
                 raw = msg["bytes"]
-                # Binary protocol: 12-byte header (uint32 seq, uint32 ts_ms_low, uint32 flags) + 134 * float32 = 548 bytes
+                # Binary protocol: 12-byte header (uint32 seq, uint32 ts_low, uint32 flags) + 134 * float32 = 548 bytes
                 if len(raw) == 548:
-                    seq, ts_ms, flags = struct.unpack("<III", raw[:12])
+                    seq, _ts_low, flags = struct.unpack("<III", raw[:12])
+                    ts_ms = int(time.time() * 1000)
                     has_hands = bool(flags & 1)
                     features = np.frombuffer(raw[12:], dtype="<f4").copy()
                 elif len(raw) == 536:
