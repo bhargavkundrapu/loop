@@ -69,3 +69,16 @@ class PracticeEvaluateResponse(BaseModel):
     dtwDistance: float | None = None
     feedback: list[str]
     detailedAssessmentAvailable: bool
+
+
+class DisambiguateSignRequest(BaseModel):
+    candidates: list[dict[str, Any]] = Field(default_factory=list, max_length=10)
+    geometrySummary: dict[str, Any] = Field(default_factory=dict)
+    use_cloud_ai: bool = False
+
+
+class DisambiguateSignResponse(BaseModel):
+    gloss: str | None = None
+    confident: bool = False
+    reason: str = ""
+    source: str = "local"

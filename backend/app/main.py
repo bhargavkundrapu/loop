@@ -27,6 +27,8 @@ from app.recognition.stabilization import (
 )
 from app.recognition.streaming import LandmarkFrame, TemporalLandmarkBuffer
 from app.schemas.api import (
+    DisambiguateSignRequest,
+    DisambiguateSignResponse,
     EnglishToIslRequest,
     EnglishToIslResponse,
     GlossToEnglishRequest,
@@ -156,6 +158,15 @@ def translate_english_to_isl(req: EnglishToIslRequest) -> EnglishToIslResponse:
     return translator.english_to_isl(
         text=req.text,
         supported_glosses=engine.get_supported_signs() or [i["gloss"] for i in _get_vocabulary()],
+        use_cloud_ai=req.use_cloud_ai,
+    )
+
+
+@app.post("/api/translate/disambiguate-sign", response_model=DisambiguateSignResponse)
+def disambiguate_sign(req: DisambiguateSignRequest) -> DisambiguateSignResponse:
+    return translator.disambiguate_sign(
+        candidates=req.candidates,
+        geometry_summary=req.geometrySummary,
         use_cloud_ai=req.use_cloud_ai,
     )
 
@@ -429,7 +440,7 @@ async def ws_recognition(ws: WebSocket) -> None:
                 continue
             last_infer_ms = now_ms
 
-            if not buf.has_recent_hands(ts_ms, grace_ms=300):
+            if not buf.has_recent_hands(ts_ms, grace_ms=600):
                 res = stabilizer.update_no_hands(ts_ms)
                 await ws.send_json(
                     {

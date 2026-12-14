@@ -9,7 +9,11 @@ import time
 from typing import Any
 
 from app.config import settings
-from app.schemas.api import EnglishToIslResponse, GlossToEnglishResponse
+from app.schemas.api import (
+    DisambiguateSignResponse,
+    EnglishToIslResponse,
+    GlossToEnglishResponse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -239,6 +243,76 @@ class GeminiTranslationService:
             needsReview=len(unsupported) > 0,
             source="local",
         )
+
+    def disambiguate_sign(
+        self,
+        candidates: list[dict[str, Any]],
+        geometry_summary: dict[str, Any],
+        use_cloud_ai: bool = False,
+    ) -> DisambiguateSignResponse:
+        if not candidates:
+            return DisambiguateSignResponse(gloss=None, confident=False, reason="No candidates", source="local")
+
+        top = candidates[0]
+        top_gloss = str(top.get("gloss", "")).strip()
+        top_score = float(top.get("score", 0.0))
+
+        if not (use_cloud_ai and self.is_configured()) or time.time() < self._cooldown_until:
+            return DisambiguateSignResponse(
+                gloss=top_gloss if top_score >= 0.20 else None,
+                confident=top_score >= 0.28,
+                reason="Local top candidate",
+                source="local",
+            )
+
+        allowed = {str(c.get("gloss", "")).lower(): str(c.get("gloss", "")) for c in candidates if c.get("gloss")}
+        cache_key = f"disamb:{'|'.join(sorted(allowed.keys()))}:{geometry_summary.get('handCount', 0)}:{geometry_summary.get('heightZone', 'mid')}"
+        if cache_key in self._cache:
+            return self._cache[cache_key]
+
+        try:
+            from google.genai import types
+
+            client = self._get_client()
+            prompt = (
+                "Given the local Indian Sign Language (ISL) model's top candidates and numeric hand/pose geometry summary "
+                "(no video), select the single best matching gloss ONLY from the provided candidates, or set confident=false if ambiguous.\n"
+                f"Candidates: {json.dumps(candidates)}\n"
+                f"Geometry summary: {json.dumps(geometry_summary)}\n"
+                "Return JSON with keys: gloss (string or null), confident (boolean), reason (short string)."
+            )
+            resp = client.models.generate_content(
+                model=settings.gemini_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=(
+                        "You are an Indian Sign Language (ISL) disambiguation assistant. "
+                        "Never invent glosses outside the provided candidate list."
+                    ),
+                    response_mime_type="application/json",
+                    temperature=0.1,
+                ),
+            )
+            parsed = json.loads(resp.text or "{}")
+            chosen_raw = str(parsed.get("gloss") or "").strip().lower()
+            valid_gloss = allowed.get(chosen_raw)
+            res = DisambiguateSignResponse(
+                gloss=valid_gloss,
+                confident=bool(valid_gloss and parsed.get("confident", False)),
+                reason=str(parsed.get("reason", "")).strip(),
+                source="gemini",
+            )
+            self._cache[cache_key] = res
+            return res
+        except Exception as exc:
+            self._last_error = str(exc)
+            self._cooldown_until = time.time() + 30.0
+            return DisambiguateSignResponse(
+                gloss=top_gloss if top_score >= 0.20 else None,
+                confident=top_score >= 0.28,
+                reason="Local fallback",
+                source="local",
+            )
 
 
 def _pretty_gloss(gloss: str) -> str:

@@ -54,6 +54,18 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ text, use_cloud_ai: useCloudAi }),
     }),
+  disambiguateSign: (
+    candidates: Array<{ gloss: string; score: number }>,
+    geometrySummary: Record<string, unknown>,
+    useCloudAi: boolean
+  ) =>
+    fetchJson<{ gloss: string | null; confident: boolean; reason: string; source: string }>(
+      '/api/translate/disambiguate-sign',
+      {
+        method: 'POST',
+        body: JSON.stringify({ candidates, geometrySummary, use_cloud_ai: useCloudAi }),
+      }
+    ),
   getMotion: (gloss: string) => fetchJson<MotionClip>(`/api/motions/${encodeURIComponent(gloss)}`),
   practiceEvaluate: (signId: string, sequence: number[][]) =>
     fetchJson<PracticeEvaluateResponse>('/api/practice/evaluate', {

@@ -127,12 +127,14 @@ def test_post_confirm_cooldown_blocks_ghost_transition():
 
 def test_idle_resting_hands_unlocks_repetition():
     stab = PredictionStabilizer(
-        StabilizationConfig(confidence_threshold=0.60, stability_count=3, idle_duration_ms=350, post_confirm_cooldown_ms=0)
+        StabilizationConfig(confidence_threshold=0.28, stability_count=3, idle_duration_ms=350, post_confirm_cooldown_ms=0)
     )
-    r1 = None
+    first = []
     for i in range(3):
-        r1 = stab.update_prediction("hello", 0.78, _cands("hello", 0.78), i * 150)
-    assert r1 is not None and r1["isNewConfirmation"] is True
+        r = stab.update_prediction("hello", 0.78, _cands("hello", 0.78), i * 150)
+        if r["isNewConfirmation"]:
+            first.append(r["gloss"])
+    assert first == ["hello"]
 
     # Hands rest still in-frame for >= 350ms
     stab.update_idle(1000)

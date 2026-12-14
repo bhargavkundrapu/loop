@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     model_manifest_path: str = "ml/manifests/include_transformer_small_manifest.json"
 
     recognition_interval_ms: int = 150
-    confidence_threshold: float = 0.60
+    confidence_threshold: float = 0.28
     stability_count: int = 3
     release_duration_ms: int = 350
     max_window_frames: int = 169

@@ -73,6 +73,7 @@ export function ConversePage() {
   const [unsupportedWords, setUnsupportedWords] = useState<string[]>([]);
   const [listening, setListening] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [aiSuggestion, setAiSuggestion] = useState<{ gloss: string; reason: string } | null>(null);
 
   const reqIdRef = useRef(0);
   const prevGlossCountRef = useRef(0);
@@ -99,6 +100,36 @@ export function ConversePage() {
     }, 280);
     return () => clearTimeout(timer);
   }, [confirmedGlosses, settings.cloudAiEnabled, setSentenceResult]);
+
+  // Optional AI disambiguation on text-only top candidates + geometry when local model is uncertain
+  useEffect(() => {
+    if (
+      !settings.cloudAiEnabled ||
+      predictionState !== 'UNCERTAIN' ||
+      topCandidates.length === 0 ||
+      topCandidates[0].score < 0.12
+    ) {
+      setAiSuggestion(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      api
+        .disambiguateSign(
+          topCandidates,
+          { topScore: topCandidates[0].score, candidateCount: topCandidates.length },
+          true
+        )
+        .then((res) => {
+          if (res.confident && res.gloss) {
+            setAiSuggestion({ gloss: res.gloss, reason: res.reason });
+          } else {
+            setAiSuggestion(null);
+          }
+        })
+        .catch(() => setAiSuggestion(null));
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [predictionState, topCandidates, settings.cloudAiEnabled]);
 
   // Speak newly confirmed sign immediately when detected successfully
   useEffect(() => {
@@ -190,10 +221,10 @@ export function ConversePage() {
   const statusMeta = STATE_MESSAGES[predictionState] || STATE_MESSAGES.INITIALIZING;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
+    <div className="grid gap-4 sm:gap-6 lg:grid-cols-12">
       {/* Left column: Live Camera + Metrics */}
       <div className="space-y-4 lg:col-span-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4 dark:border-slate-800 dark:bg-slate-900">
           <div className="mb-3 flex items-center justify-between">
             <h1 className="text-base font-bold text-slate-900 dark:text-white">Live ISL Recognition</h1>
             <div className="flex items-center gap-2 text-xs">
@@ -263,13 +294,36 @@ export function ConversePage() {
               ))}
             </div>
           )}
+          {aiSuggestion && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-900 dark:border-teal-900/50 dark:bg-teal-950/40 dark:text-teal-200">
+              <span>
+                AI-assisted suggestion: <strong className="uppercase">{aiSuggestion.gloss}</strong>{' '}
+                {aiSuggestion.reason ? `(${aiSuggestion.reason})` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  useLoopStore.getState().setRecognitionUpdate({
+                    state: 'CONFIRMED',
+                    gloss: aiSuggestion.gloss,
+                    score: topCandidates[0]?.score ?? 0.25,
+                    isNewConfirmation: true,
+                  });
+                  setAiSuggestion(null);
+                }}
+                className="rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-700"
+              >
+                Use Sign
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Right column: Transcript, English Sentence & Two-Way Avatar Reply */}
       <div className="space-y-4 lg:col-span-6">
         {/* Layer 1 & 2: Confirmed Glosses + Natural English */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4 dark:border-slate-800 dark:bg-slate-900">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">Confirmed Signs & English Output</h2>
             <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -371,16 +425,16 @@ export function ConversePage() {
         </div>
 
         {/* Hearing Reply -> English-to-ISL Avatar */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4 dark:border-slate-800 dark:bg-slate-900">
           <h2 className="mb-2 text-sm font-bold text-slate-900 dark:text-white">Reply in ISL (English → 3D Avatar)</h2>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <input
               type="text"
               value={replyText}
               onChange={(e) => setReplyText(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleTranslateReply()}
               placeholder="Type a reply (e.g. Hello, thank you)..."
-              className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
             />
             <button
               type="button"

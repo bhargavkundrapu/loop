@@ -148,7 +148,7 @@ export function LearnPage() {
             ))}
           </div>
 
-          <div className="max-h-[460px] space-y-2 overflow-y-auto pr-1">
+          <div className="max-h-[260px] space-y-2 overflow-y-auto pr-1 lg:max-h-[460px]">
             {loadingList ? (
               <div className="rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500 dark:border-slate-800">
                 Loading ISL dictionary...

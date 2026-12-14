@@ -21,16 +21,16 @@ class PredictionState(str, Enum):
 
 @dataclass
 class StabilizationConfig:
-    confidence_threshold: float = 0.60
+    confidence_threshold: float = 0.28
     stability_count: int = 3
     release_duration_ms: int = 350
-    min_observation_frames: int = 16
-    min_top2_margin: float = 0.08
+    min_observation_frames: int = 14
+    min_top2_margin: float = 0.04
     post_confirm_cooldown_ms: int = 450
     idle_velocity_threshold: float = 0.008
     idle_duration_ms: int = 350
-    fast_confirm_threshold: float = 0.86
-    fast_confirm_margin: float = 0.25
+    fast_confirm_threshold: float = 0.55
+    fast_confirm_margin: float = 0.15
 
 
 @dataclass
