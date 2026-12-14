@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: loop-isl
+    runtime: python
+    plan: free
+    healthCheckPath: /api/health
+    buildCommand: |
+      pip install --upgrade pip
+      pip install torch --index-url https://download.pytorch.org/whl/cpu
+      pip install -r backend/requirements.txt
+      python ml/scripts/download_models.py --model include_transformer_small
+      cd apps/web && npm ci && npm run build
+    startCommand: cd backend && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.10.13"
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: APP_ENV
+        value: production
+      - key: ENABLE_CLOUD_AI
+        value: "true"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: MODEL_PATH
+        value: ml/checkpoints/include_no_cnn_transformer_small.pth
+      - key: MODEL_MANIFEST_PATH
+        value: ml/manifests/include_transformer_small_manifest.json
+      - key: CONFIDENCE_THRESHOLD
+        value: "0.60"
+      - key: STABILITY_COUNT
+        value: "3"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MKL_NUM_THREADS
+        value: "1"

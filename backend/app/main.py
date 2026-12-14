@@ -11,6 +11,8 @@ from typing import Any
 import numpy as np
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.vocabulary import build_vocabulary_registry
 from app.avatar.motion_planner import get_motion_clip, list_avatar_motions
@@ -288,7 +290,12 @@ def _origin_allowed(ws: WebSocket) -> bool:
     origin = ws.headers.get("origin")
     if not origin:
         return True
-    return origin in allowed_origins or origin.startswith("http://localhost:") or origin.startswith("http://127.0.0.1:")
+    return (
+        origin in allowed_origins
+        or origin.startswith("http://localhost:")
+        or origin.startswith("http://127.0.0.1:")
+        or origin.endswith(".onrender.com")
+    )
 
 
 @app.websocket("/ws/recognition")
@@ -461,6 +468,21 @@ async def ws_recognition(ws: WebSocket) -> None:
         pass
 
 
+# Serve built Vite frontend when running as a single-service deployment (e.g., Render)
+_WEB_DIST = settings.resolve_path("apps/web/dist")
+if _WEB_DIST.is_dir():
+    _ASSETS_DIR = _WEB_DIST / "assets"
+    if _ASSETS_DIR.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(_ASSETS_DIR)), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        candidate = _WEB_DIST / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(str(candidate))
+        return FileResponse(str(_WEB_DIST / "index.html"))
+
+
 @app.websocket("/ws/practice")
 async def ws_practice(ws: WebSocket) -> None:
     if not _origin_allowed(ws):
@@ -496,3 +518,18 @@ async def ws_practice(ws: WebSocket) -> None:
                     await ws.send_json({"type": "practice_prediction", **pred})
     except WebSocketDisconnect:
         pass
+
+
+# Serve built Vite frontend when running as a single-service deployment (e.g., Render)
+_WEB_DIST = settings.resolve_path("apps/web/dist")
+if _WEB_DIST.is_dir():
+    _ASSETS_DIR = _WEB_DIST / "assets"
+    if _ASSETS_DIR.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(_ASSETS_DIR)), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        candidate = _WEB_DIST / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(str(candidate))
+        return FileResponse(str(_WEB_DIST / "index.html"))

@@ -7,8 +7,18 @@ import type {
   VocabularyItem,
 } from '../types/loop';
 
-export const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
-export const WS_URL = import.meta.env.VITE_WS_URL || 'ws://127.0.0.1:8000';
+const defaultApiUrl =
+  typeof window !== 'undefined' && import.meta.env.PROD
+    ? window.location.origin
+    : 'http://127.0.0.1:8000';
+
+const defaultWsUrl =
+  typeof window !== 'undefined' && import.meta.env.PROD
+    ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`
+    : 'ws://127.0.0.1:8000';
+
+export const API_URL = import.meta.env.VITE_API_URL || defaultApiUrl;
+export const WS_URL = import.meta.env.VITE_WS_URL || defaultWsUrl;
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(`${API_URL}${path}`, {
