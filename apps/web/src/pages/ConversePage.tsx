@@ -77,6 +77,7 @@ export function ConversePage() {
 
   const reqIdRef = useRef(0);
   const prevGlossCountRef = useRef(0);
+  const lastAiConfirmRef = useRef<{ gloss: string; ts: number }>({ gloss: '', ts: 0 });
 
   // Debounced Gloss-to-English sentence update with latest-request-wins guard
   useEffect(() => {
@@ -101,13 +102,13 @@ export function ConversePage() {
     return () => clearTimeout(timer);
   }, [confirmedGlosses, settings.cloudAiEnabled, setSentenceResult]);
 
-  // Optional AI disambiguation on text-only top candidates + geometry when local model is uncertain
+  // Optional AI disambiguation on text-only top candidates + geometry when local score >= 20%
   useEffect(() => {
     if (
       !settings.cloudAiEnabled ||
       predictionState !== 'UNCERTAIN' ||
       topCandidates.length === 0 ||
-      topCandidates[0].score < 0.12
+      topCandidates[0].score < 0.20
     ) {
       setAiSuggestion(null);
       return;
@@ -121,13 +122,27 @@ export function ConversePage() {
         )
         .then((res) => {
           if (res.confident && res.gloss) {
-            setAiSuggestion({ gloss: res.gloss, reason: res.reason });
+            const now = Date.now();
+            const prev = lastAiConfirmRef.current;
+            const isDuplicate = prev.gloss === res.gloss && now - prev.ts < 2000;
+            if (!isDuplicate) {
+              lastAiConfirmRef.current = { gloss: res.gloss, ts: now };
+              useLoopStore.getState().setRecognitionUpdate({
+                state: 'CONFIRMED',
+                gloss: res.gloss,
+                score: topCandidates[0]?.score ?? 0.20,
+                isNewConfirmation: true,
+              });
+              setAiSuggestion(null);
+            } else {
+              setAiSuggestion({ gloss: res.gloss, reason: res.reason });
+            }
           } else {
             setAiSuggestion(null);
           }
         })
         .catch(() => setAiSuggestion(null));
-    }, 700);
+    }, 500);
     return () => clearTimeout(timer);
   }, [predictionState, topCandidates, settings.cloudAiEnabled]);
 

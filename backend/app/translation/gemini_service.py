@@ -260,7 +260,7 @@ class GeminiTranslationService:
         if not (use_cloud_ai and self.is_configured()) or time.time() < self._cooldown_until:
             return DisambiguateSignResponse(
                 gloss=top_gloss if top_score >= 0.20 else None,
-                confident=top_score >= 0.28,
+                confident=top_score >= 0.45,
                 reason="Local top candidate",
                 source="local",
             )
