@@ -1,0 +1,17 @@
+{
+  "name": "LOOP — Connecting People Beyond Words",
+  "short_name": "LOOP",
+  "description": "AI-powered bidirectional Indian Sign Language translation and learning platform.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0F172A",
+  "theme_color": "#2563EB",
+  "icons": [
+    {
+      "src": "/icons/loop-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

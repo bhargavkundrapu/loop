@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Node
+node_modules/
+dist/
+build/
+.vite/
+
+# Environment & Secrets
+.env
+.env.local
+backend/.env
+apps/web/.env
+*.db
+*.sqlite
+*.sqlite3
+
+# Large ML weights & datasets (downloaded via ml/scripts/download_models.py)
+ml/checkpoints/*.pth
+ml/checkpoints/*.pt
+ml/checkpoints/*.onnx
+ml/datasets/
+keypoints_dir/
+.loop_pids.json
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
