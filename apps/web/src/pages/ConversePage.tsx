@@ -31,6 +31,20 @@ const STATE_MESSAGES: Record<PredictionState, { text: string; tone: string }> = 
 
 const QUICK_REPLIES = ['Hello', 'Good morning', 'Thank you', 'I am happy'];
 
+const SPOKEN_GLOSS_MAP: Record<string, string> = {
+  goodmorning: 'good morning',
+  goodafternoon: 'good afternoon',
+  goodevening: 'good evening',
+  goodnight: 'good night',
+  thankyou: 'thank you',
+  biglarge: 'big',
+  smalllittle: 'small',
+  storeorshop: 'store',
+  trainticket: 'train ticket',
+  youplural: 'you',
+  tshirt: 't-shirt',
+};
+
 export function ConversePage() {
   const {
     predictionState,
@@ -50,6 +64,7 @@ export function ConversePage() {
     undoLastGloss,
     removeGlossAt,
     clearTranscript,
+    updateSettings,
   } = useLoopStore();
 
   const [copied, setCopied] = useState(false);
@@ -60,7 +75,7 @@ export function ConversePage() {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const reqIdRef = useRef(0);
-  const lastSpokenRef = useRef('');
+  const prevGlossCountRef = useRef(0);
 
   // Debounced Gloss-to-English sentence update with latest-request-wins guard
   useEffect(() => {
@@ -85,15 +100,18 @@ export function ConversePage() {
     return () => clearTimeout(timer);
   }, [confirmedGlosses, settings.cloudAiEnabled, setSentenceResult]);
 
-  // Edge case #12: debounced auto-speak (900ms conversational pause) so rapid Sign 1 -> Sign 2 isn't cut off
+  // Speak newly confirmed sign immediately when detected successfully
   useEffect(() => {
-    if (!settings.autoSpeak || !englishSentence || englishSentence === lastSpokenRef.current) return;
-    const timer = window.setTimeout(() => {
-      lastSpokenRef.current = englishSentence;
-      speakText(englishSentence);
-    }, 900);
-    return () => clearTimeout(timer);
-  }, [englishSentence, settings.autoSpeak]);
+    if (confirmedGlosses.length <= prevGlossCountRef.current) {
+      prevGlossCountRef.current = confirmedGlosses.length;
+      return;
+    }
+    const latestGloss = confirmedGlosses[confirmedGlosses.length - 1];
+    prevGlossCountRef.current = confirmedGlosses.length;
+    if (!settings.autoSpeak || !latestGloss) return;
+    const spoken = SPOKEN_GLOSS_MAP[latestGloss.toLowerCase()] || latestGloss;
+    speakText(spoken);
+  }, [confirmedGlosses, settings.autoSpeak]);
 
   const speakText = (text: string) => {
     if (!text || !('speechSynthesis' in window)) return;
@@ -300,6 +318,17 @@ export function ConversePage() {
             >
               <Volume2 className="h-3.5 w-3.5" />
               Speak
+            </button>
+            <button
+              type="button"
+              onClick={() => updateSettings({ autoSpeak: !settings.autoSpeak })}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+                settings.autoSpeak
+                  ? 'border-teal-600 bg-teal-50 text-teal-700 dark:border-teal-500 dark:bg-teal-950/50 dark:text-teal-300'
+                  : 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300'
+              }`}
+            >
+              Auto-Speak: {settings.autoSpeak ? 'ON' : 'OFF'}
             </button>
             <button
               type="button"

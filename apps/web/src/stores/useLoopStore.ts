@@ -61,7 +61,7 @@ function loadInitialSettings(): SettingsState {
     selectedCameraId: '',
     selectedMicId: '',
     showLandmarks: true,
-    autoSpeak: false,
+    autoSpeak: true,
     speechRate: 1.0,
     speechVoiceUri: '',
     cloudAiEnabled: false,
